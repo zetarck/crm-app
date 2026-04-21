@@ -1,6 +1,15 @@
 'use client'
 
 import { useState, useCallback } from 'react'
+import * as XLSX from 'xlsx'
+import { Download } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import {
   DndContext,
   DragEndEvent,
@@ -57,7 +66,7 @@ export function KanbanBoard({ initialLeads }: KanbanBoardProps) {
 
     // Check if over a column directly
     const isOverColumn = LEAD_STATUSES.some(s => s.value === overId)
-    
+
     let newStatus: LeadStatus | undefined
     if (isOverColumn) {
       newStatus = overId as LeadStatus
@@ -79,10 +88,10 @@ export function KanbanBoard({ initialLeads }: KanbanBoardProps) {
         const overIndex = prev.findIndex(l => l.id === overId)
 
         const newLeads = [...prev]
-        newLeads[activeIndex] = { 
-          ...newLeads[activeIndex], 
-          status: newStatus as LeadStatus, 
-          updated_at: new Date().toISOString() 
+        newLeads[activeIndex] = {
+          ...newLeads[activeIndex],
+          status: newStatus as LeadStatus,
+          updated_at: new Date().toISOString()
         }
 
         if (!isOverColumn && overIndex !== -1) {
@@ -108,7 +117,7 @@ export function KanbanBoard({ initialLeads }: KanbanBoardProps) {
     if (activeId !== overId) {
       const activeLeadState = leads.find(l => l.id === activeId)
       const overLeadState = leads.find(l => l.id === overId)
-      
+
       if (activeLeadState && overLeadState && activeLeadState.status === overLeadState.status) {
         setLeads(prev => {
           const activeIndex = prev.findIndex(l => l.id === activeId)
@@ -138,40 +147,100 @@ export function KanbanBoard({ initialLeads }: KanbanBoardProps) {
     }
   }
 
+  const exportToCSV = () => {
+    const headers = ['id', 'name', 'company', 'phone', 'email', 'source', 'status', 'created_at', 'updated_at']
+    const csvRows = [headers.join(',')]
+
+    for (const lead of leads) {
+      const row = headers.map(header => {
+        const val = lead[header as keyof Lead] || ''
+        return `"${String(val).replace(/"/g, '""')}"`
+      })
+      csvRows.push(row.join(','))
+    }
+
+    const blob = new Blob([csvRows.join('\n')], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = 'leads.csv'
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  const exportToExcel = () => {
+    const headers = ['id', 'name', 'company', 'phone', 'email', 'source', 'status', 'created_at', 'updated_at']
+
+    const data = leads.map(lead => {
+      const row: any = {}
+      headers.forEach(h => {
+        row[h] = lead[h as keyof Lead] || ''
+      })
+      return row
+    })
+
+    const worksheet = XLSX.utils.json_to_sheet(data, { header: headers })
+    const workbook = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Leads")
+
+    XLSX.writeFile(workbook, "leads.xlsx")
+  }
+
   return (
-    <DndContext
-      sensors={sensors}
-      collisionDetection={closestCorners}
-      onDragStart={handleDragStart}
-      onDragOver={handleDragOver}
-      onDragEnd={handleDragEnd}
-    >
-      <div className="flex gap-4 h-full overflow-x-auto px-6 py-5 pb-6">
-        {LEAD_STATUSES.map(status => {
-          const columnLeads = getLeadsByStatus(status.value)
-          return (
-            <SortableContext
-              key={status.value}
-              id={status.value}
-              items={columnLeads.map(l => l.id)}
-              strategy={verticalListSortingStrategy}
-            >
-              <KanbanColumn
-                status={status}
-                leads={columnLeads}
-              />
-            </SortableContext>
-          )
-        })}
+    <div className="flex flex-col h-full">
+      <div className="flex justify-end px-6 pt-4 pb-2">
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" size="sm" className="gap-2">
+              <Download className="w-4 h-4" />
+              Export
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onClick={exportToExcel}>
+              Export as Excel
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={exportToCSV}>
+              Export as CSV
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
 
-      <DragOverlay>
-        {activeLead && (
-          <div className="w-64 rotate-2 scale-105">
-            <LeadCard lead={activeLead} isDragging />
-          </div>
-        )}
-      </DragOverlay>
-    </DndContext>
+      <DndContext
+        sensors={sensors}
+        collisionDetection={closestCorners}
+        onDragStart={handleDragStart}
+        onDragOver={handleDragOver}
+        onDragEnd={handleDragEnd}
+      >
+        <div className="flex gap-4 h-full overflow-x-auto px-6 py-5 pb-6">
+          {LEAD_STATUSES.map(status => {
+            const columnLeads = getLeadsByStatus(status.value)
+            return (
+              <SortableContext
+                key={status.value}
+                id={status.value}
+                items={columnLeads.map(l => l.id)}
+                strategy={verticalListSortingStrategy}
+              >
+                <KanbanColumn
+                  status={status}
+                  leads={columnLeads}
+                />
+              </SortableContext>
+            )
+          })}
+        </div>
+
+        <DragOverlay>
+          {activeLead && (
+            <div className="w-64 rotate-2 scale-105">
+              <LeadCard lead={activeLead} isDragging />
+            </div>
+          )}
+        </DragOverlay>
+      </DndContext>
+    </div>
   )
 }
