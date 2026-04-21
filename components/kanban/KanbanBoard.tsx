@@ -12,7 +12,7 @@ import {
   useSensors,
   closestCorners,
 } from '@dnd-kit/core'
-import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
+import { SortableContext, verticalListSortingStrategy, arrayMove } from '@dnd-kit/sortable'
 import type { Lead, LeadStatus } from '@/types'
 import { LEAD_STATUSES } from '@/types'
 import { KanbanColumn } from './KanbanColumn'
@@ -53,17 +53,45 @@ export function KanbanBoard({ initialLeads }: KanbanBoardProps) {
     const activeId = active.id as string
     const overId = over.id as string
 
-    // over is a column
+    if (activeId === overId) return
+
+    // Check if over a column directly
     const isOverColumn = LEAD_STATUSES.some(s => s.value === overId)
-    if (!isOverColumn) return
+    
+    let newStatus: LeadStatus | undefined
+    if (isOverColumn) {
+      newStatus = overId as LeadStatus
+    } else {
+      const overLead = leads.find(l => l.id === overId)
+      if (overLead) {
+        newStatus = overLead.status
+      }
+    }
 
-    const newStatus = overId as LeadStatus
+    if (!newStatus) return
+
     const currentLead = leads.find(l => l.id === activeId)
-    if (!currentLead || currentLead.status === newStatus) return
+    if (!currentLead) return
 
-    setLeads(prev =>
-      prev.map(l => l.id === activeId ? { ...l, status: newStatus, updated_at: new Date().toISOString() } : l)
-    )
+    if (currentLead.status !== newStatus) {
+      setLeads(prev => {
+        const activeIndex = prev.findIndex(l => l.id === activeId)
+        const overIndex = prev.findIndex(l => l.id === overId)
+
+        const newLeads = [...prev]
+        newLeads[activeIndex] = { 
+          ...newLeads[activeIndex], 
+          status: newStatus as LeadStatus, 
+          updated_at: new Date().toISOString() 
+        }
+
+        if (!isOverColumn && overIndex !== -1) {
+          return arrayMove(newLeads, activeIndex, overIndex)
+        }
+
+        return newLeads
+      })
+    }
   }
 
   async function handleDragEnd(event: DragEndEvent) {
@@ -73,12 +101,32 @@ export function KanbanBoard({ initialLeads }: KanbanBoardProps) {
     if (!over) return
 
     const activeId = active.id as string
-    const lead = leads.find(l => l.id === activeId)
-    if (!lead) return
+    const overId = over.id as string
+
+    // Find current lead to persist status
+    // If it's the same column, we might want to reorder visually
+    if (activeId !== overId) {
+      const activeLeadState = leads.find(l => l.id === activeId)
+      const overLeadState = leads.find(l => l.id === overId)
+      
+      if (activeLeadState && overLeadState && activeLeadState.status === overLeadState.status) {
+        setLeads(prev => {
+          const activeIndex = prev.findIndex(l => l.id === activeId)
+          const overIndex = prev.findIndex(l => l.id === overId)
+          if (activeIndex !== -1 && overIndex !== -1) {
+            return arrayMove(prev, activeIndex, overIndex)
+          }
+          return prev
+        })
+      }
+    }
+
+    const leadToUpdate = leads.find(l => l.id === activeId)
+    if (!leadToUpdate) return
 
     // Persist to Supabase
     try {
-      await updateLeadStatus(activeId, lead.status)
+      await updateLeadStatus(activeId, leadToUpdate.status)
     } catch {
       toast({
         title: 'Failed to update status',
@@ -111,7 +159,6 @@ export function KanbanBoard({ initialLeads }: KanbanBoardProps) {
               <KanbanColumn
                 status={status}
                 leads={columnLeads}
-                isOver={false}
               />
             </SortableContext>
           )

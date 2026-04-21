@@ -1,6 +1,6 @@
 'use client'
 
-import { useDroppable } from '@dnd-kit/core'
+import { useDroppable, useDndContext } from '@dnd-kit/core'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import type { Lead, LeadStatus } from '@/types'
@@ -16,7 +16,6 @@ interface StatusMeta {
 interface KanbanColumnProps {
   status: StatusMeta
   leads: Lead[]
-  isOver: boolean
 }
 
 const COLUMN_ACCENT: Record<LeadStatus, string> = {
@@ -27,8 +26,12 @@ const COLUMN_ACCENT: Record<LeadStatus, string> = {
   lost: 'border-t-red-400',
 }
 
-export function KanbanColumn({ status, leads, isOver }: KanbanColumnProps) {
+export function KanbanColumn({ status, leads }: KanbanColumnProps) {
   const { setNodeRef, isOver: droppableIsOver } = useDroppable({ id: status.value })
+  const { over } = useDndContext()
+
+  const isOverCard = leads.some(l => l.id === over?.id)
+  const isHighlighted = droppableIsOver || isOverCard
 
   return (
     <div
@@ -36,7 +39,7 @@ export function KanbanColumn({ status, leads, isOver }: KanbanColumnProps) {
       className={cn(
         'flex flex-col w-64 flex-shrink-0 rounded-xl border-2 border-t-4 bg-stone-100/80 transition-colors',
         COLUMN_ACCENT[status.value],
-        droppableIsOver ? 'bg-indigo-50 border-indigo-200' : 'border-stone-200'
+        isHighlighted ? 'bg-indigo-50 border-indigo-200' : 'border-stone-200'
       )}
     >
       {/* Column header */}
